@@ -1,0 +1,8 @@
+<component name="ProjectCodeStyleConfiguration">
+  <code_scheme name="Project" version="173">
+    <TypeScript>
+      <option name="FORCE_QUOTE_STYLES" value="true" />
+      <option name="USE_DOUBLE_QUOTES" value="false" />
+    </TypeScript>
+  </code_scheme>
+</component>
