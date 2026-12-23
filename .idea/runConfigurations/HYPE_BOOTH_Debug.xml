@@ -1,0 +1,6 @@
+<component name="ProjectRunConfigurationManager">
+  <configuration default="false" name="HYPE BOOTH Debug" type="JavaScriptDebug" factoryName="JavaScript Debug">
+    <url value="http://127.0.0.1:5173" />
+    <method v="2" />
+  </configuration>
+</component>
