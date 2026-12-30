@@ -10,7 +10,7 @@ the show.
 
 Built for the Cloud9 × JetBrains hackathon, Category 3: Event Mini Game.
 
-**Play the live demo:** https://adara1992.github.io/hype-booth/
+**Play the live demo:** https://adara1992.github.io/hype-booth-cloud9/
 
 ## How to play
 
