@@ -10,6 +10,7 @@ import {
 
 const W = 1280;
 const H = 720;
+const RESULTS_IDLE_MS = 20_000;
 const FONT = '"Trebuchet MS","Segoe UI",system-ui,sans-serif';
 
 const C = {
@@ -89,7 +90,9 @@ class HypeBooth extends Phaser.Scene {
     private sameShow = false;
     private flatlined = false;
     private initials = 'ACE';
+    private initialsEdited = false;
     private savedResult = false;
+    private resultsIdleTimer: Phaser.Time.TimerEvent | null = null;
 
     // dynamic objects
     private hypeBar!: Phaser.GameObjects.Graphics;
@@ -125,6 +128,9 @@ class HypeBooth extends Phaser.Scene {
     create(): void {
         this.cameras.main.setBackgroundColor(css(C.bg));
         this.input.keyboard?.on('keydown', (e: KeyboardEvent) => this.onKey(e));
+        this.input.on('pointerdown', () => {
+            if (this.mode === 'results') this.resetResultsIdleTimer();
+        });
         const params = new URLSearchParams(location.search);
         if (params.get('auto') === 'play') {
             this.startShow(Number(params.get('seed') ?? 20261216), false);
@@ -283,6 +289,7 @@ class HypeBooth extends Phaser.Scene {
 
     // ---------- shared drawing helpers ----------
     private resetRoot(): Phaser.GameObjects.Container {
+        this.cancelResultsIdleTimer();
         this.root?.destroy();
         this.tweens.killAll();
         this.rings = [];
@@ -1672,6 +1679,7 @@ class HypeBooth extends Phaser.Scene {
     private showAttract(): void {
         this.mode = 'attract';
         this.initials = 'ACE'; // next booth player starts clean
+        this.initialsEdited = false;
         const root = this.resetRoot();
         this.createPanels(root, false);
         // dim + title card
@@ -1683,8 +1691,8 @@ class HypeBooth extends Phaser.Scene {
         this.text(root, W / 2, 168, 'HYPE BOOTH', 84, C.cream, true, 'center')
             .setStroke('#7c3aed', 10).setShadow(0, 6, 'rgba(0,0,0,0.45)', 0, true, true);
         this.text(root, W / 2, 226, 'You are the live show director!', 27, C.amber, true, 'center');
-        this.text(root, W / 2, 276,
-            '75 seconds · 4 cameras · the queue shouts the call\nTap the right CAMERA, then fire the right EFFECT.\nKeep the HYPE alive — earn an S rating!',
+        this.text(root, W / 2, 294,
+            '75 seconds · 4 cameras · the queue shouts the call\nTap the right CAMERA, then fire the right EFFECT.\nKeep the HYPE alive — earn an S rating!\nFINAL 15 SECONDS: correct calls score 2×!',
             21, C.cream, false, 'center').setLineSpacing(8);
         this.button(root, W / 2 - 158, 402, 292, 84, '▶  START SHOW', 'SPACE · random show', C.rose,
             () => this.startShow(Math.floor(Math.random() * 1_000_000_000), false), 30);
@@ -2360,15 +2368,20 @@ class HypeBooth extends Phaser.Scene {
         this.text(root, W / 2, 386, ratingLine(rating), 23, C.teal, true, 'center')
             .setWordWrapWidth(660);
         // initials for the booth board
-        this.text(root, W / 2, 436, 'TYPE YOUR INITIALS FOR THE BOOTH BOARD', 15, C.lavender, true, 'center');
-        const ini = this.text(root, W / 2, 478, this.initials, 44, C.cream, true, 'center');
-        ini.setName('initials');
-        this.button(root, W / 2 - 168, 566, 312, 80, '↻  RUN IT BACK', 'SPACE · new show', C.rose,
+        this.text(root, W / 2, 432, 'TYPE OR TAP ‹ / › TO SET YOUR INITIALS', 15, C.lavender, true, 'center');
+        for (let i = 0; i < 3; i++) {
+            const x = W / 2 - 240 + i * 240;
+            const initial = this.text(root, x, 486, this.initials[i] ?? 'A', 44, C.cream, true, 'center');
+            initial.setName(`initial-${i}`);
+            this.button(root, x - 72, 486, 82, 78, '‹', '', C.panel, () => this.cycleInitial(i, -1), 28);
+            this.button(root, x + 72, 486, 82, 78, '›', '', C.panel, () => this.cycleInitial(i, 1), 28);
+        }
+        this.button(root, W / 2 - 168, 578, 312, 76, '↻  RUN IT BACK', 'SPACE · new show', C.rose,
             () => {
                 this.saveResult();
                 this.startShow(Math.floor(Math.random() * 1_000_000_000), false);
             }, 28);
-        this.button(root, W / 2 + 168, 566, 312, 80, 'SAVE + MENU', 'booth leaderboard', C.violet,
+        this.button(root, W / 2 + 168, 578, 312, 76, 'SAVE + MENU', 'booth leaderboard', C.violet,
             () => {
                 this.saveResult();
                 this.showAttract();
@@ -2376,12 +2389,45 @@ class HypeBooth extends Phaser.Scene {
         // mini board
         const lines = this.board.slice(0, 3)
             .map((e, i) => `${i + 1}. ${e.name} ${e.score.toLocaleString()} (${e.rating})`).join('   ');
-        if (lines) this.text(root, W / 2, 632, `Board: ${lines}`, 17, C.muted, false, 'center');
+        if (lines) this.text(root, W / 2, 638, `Board: ${lines}`, 17, C.muted, false, 'center');
         this.fanfare();
+        this.resetResultsIdleTimer();
+    }
+
+    private resetResultsIdleTimer(): void {
+        this.cancelResultsIdleTimer();
+        this.resultsIdleTimer = this.time.delayedCall(RESULTS_IDLE_MS, () => {
+            this.resultsIdleTimer = null;
+            if (this.mode !== 'results') return;
+            this.saveResult();
+            this.showAttract();
+        });
+    }
+
+    private cancelResultsIdleTimer(): void {
+        this.resultsIdleTimer?.remove(false);
+        this.resultsIdleTimer = null;
+    }
+
+    private cycleInitial(index: number, direction: -1 | 1): void {
+        const letters = (this.initials || 'ACE').padEnd(3, 'A').slice(0, 3).split('');
+        const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+        const offset = alphabet.indexOf(letters[index].toUpperCase());
+        letters[index] = alphabet[(Math.max(0, offset) + direction + alphabet.length) % alphabet.length];
+        this.initials = letters.join('');
+        this.initialsEdited = true;
+        this.refreshInitials();
+    }
+
+    private refreshInitials(): void {
+        for (let i = 0; i < 3; i++) {
+            const initial = this.root.getByName(`initial-${i}`) as Phaser.GameObjects.Text | null;
+            initial?.setText(this.initials[i] ?? ' ');
+        }
     }
 
     private saveResult(): void {
-        if (this.savedResult || this.state.score <= 0) return;
+        if (this.savedResult || this.state.score <= 0 || !this.initialsEdited) return;
         this.savedResult = true;
         this.board = insertLeaderboard(this.board, {
             name: (this.initials || 'ACE').toUpperCase().slice(0, 3),
@@ -2395,6 +2441,7 @@ class HypeBooth extends Phaser.Scene {
     // ---------- input ----------
     private onKey(e: KeyboardEvent): void {
         const k = e.key.toLowerCase();
+        if (this.mode === 'results') this.resetResultsIdleTimer();
         // Results screen: F and M are initials, not fullscreen/mute shortcuts.
         if (this.mode !== 'results' && k === 'f') {
             this.scale.toggleFullscreen();
@@ -2417,12 +2464,12 @@ class HypeBooth extends Phaser.Scene {
             } else if (/^[a-z0-9]$/.test(k)) {
                 this.initials = (this.initials === 'ACE' ? '' : this.initials) + k.toUpperCase();
                 this.initials = this.initials.slice(-3);
-                const ini = this.root.getByName('initials') as Phaser.GameObjects.Text | null;
-                ini?.setText(this.initials);
+                this.initialsEdited = true;
+                this.refreshInitials();
             } else if (k === 'backspace') {
                 this.initials = this.initials.slice(0, -1) || 'ACE';
-                const ini = this.root.getByName('initials') as Phaser.GameObjects.Text | null;
-                ini?.setText(this.initials);
+                this.initialsEdited = true;
+                this.refreshInitials();
             }
             return;
         }
@@ -2437,7 +2484,7 @@ class HypeBooth extends Phaser.Scene {
     }
 }
 
-new Phaser.Game({
+const game = new Phaser.Game({
     // Canvas renderer: guaranteed smooth on any booth/judge device for this 2D game.
     type: new URLSearchParams(location.search).get('renderer') === 'webgl' ? Phaser.AUTO : Phaser.CANVAS,
     parent: 'game',
@@ -2448,3 +2495,7 @@ new Phaser.Game({
     scene: [HypeBooth],
     render: {antialias: true},
 });
+
+window.addEventListener('resize', () => {
+    requestAnimationFrame(() => game.scale.refresh());
+}, {passive: true});
