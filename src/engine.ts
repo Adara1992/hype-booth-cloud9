@@ -126,8 +126,17 @@ export const INCIDENTS: ReadonlyArray<IncidentDef> = [
 ];
 
 export const SHOW_SECONDS = 75;
+export const FINAL_CALL_START = SHOW_SECONDS - 15;
 export const HYPE_START = 62;
 export const HYPE_MAX = 100;
+
+export function isFinalCall(elapsedSeconds: number): boolean {
+    return elapsedSeconds >= FINAL_CALL_START && elapsedSeconds < SHOW_SECONDS;
+}
+
+export function finalCallMultiplier(elapsedSeconds: number): 1 | 2 {
+    return isFinalCall(elapsedSeconds) ? 2 : 1;
+}
 
 /** mulberry32 — small, fast, seedable PRNG. */
 export function mulberry32(seed: number): () => number {
@@ -238,6 +247,7 @@ export function applyAnswer(
     state: ShowState,
     result: AnswerResult,
     speedRatio: number,
+    elapsedSeconds = 0,
 ): number {
     if (result === 'correct') {
         state.combo += 1;
@@ -245,7 +255,7 @@ export function applyAnswer(
         state.hits += 1;
         const speedBonus = Math.round(120 * Math.max(0, Math.min(1, speedRatio)));
         if (speedRatio >= 0.72) state.perfects += 1;
-        const points = (180 + speedBonus) * comboMultiplier(state.combo);
+        const points = (180 + speedBonus) * comboMultiplier(state.combo) * finalCallMultiplier(elapsedSeconds);
         state.score += points;
         state.hype = Math.min(HYPE_MAX, state.hype + 7 + speedBonus / 24);
         return points;

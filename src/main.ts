@@ -1,8 +1,8 @@
 import Phaser from 'phaser';
 import {
     CAMERAS, EFFECTS, SHOW_SECONDS, HYPE_MAX,
-    applyAnswer, buildSchedule, comboMilestone, comboMultiplier, drainHype, feedbackTier, insertLeaderboard,
-    mulberry32, newShowState, phaseAt, answerWindow, ratingFor, ratingLine,
+    applyAnswer, buildSchedule, comboMilestone, comboMultiplier, drainHype, feedbackTier, finalCallMultiplier,
+    insertLeaderboard, isFinalCall, mulberry32, newShowState, phaseAt, answerWindow, ratingFor, ratingLine,
     sameShowSeed,
     type CameraId, type EffectId, type LeaderboardEntry, type ScheduledIncident,
     type ShowState,
@@ -99,6 +99,8 @@ class HypeBooth extends Phaser.Scene {
     private comboText!: Phaser.GameObjects.Text;
     private comboHud!: Phaser.GameObjects.Container;
     private comboPill!: Phaser.GameObjects.Graphics;
+    private finalCallHud!: Phaser.GameObjects.Container;
+    private finalCallAnnounced = false;
     private promptText!: Phaser.GameObjects.Text;
     private instructText!: Phaser.GameObjects.Text;
     private shoutText!: Phaser.GameObjects.Text;
@@ -1736,6 +1738,7 @@ class HypeBooth extends Phaser.Scene {
         this.elapsed = 0;
         this.flatlined = false;
         this.savedResult = false;
+        this.finalCallAnnounced = false;
         this.hudCache = '';
         const root = this.resetRoot();
 
@@ -1789,6 +1792,18 @@ class HypeBooth extends Phaser.Scene {
             : `Seed ${seed} · shout with the queue, director!`, 17, C.muted, false);
         this.text(root, 1256, 664, '1–4 camera · QWER effect · M mute', 17, C.muted, false, 'right');
         this.text(root, 24, 696, 'Phase 1: tap the camera. Then: camera + effect. Combo ×2 ×3 ×4!', 16, C.lavender, false);
+        this.finalCallHud = this.add.container(890, 696);
+        const finalCallPill = this.add.graphics();
+        finalCallPill.fillStyle(C.rose, 0.98);
+        finalCallPill.fillRoundedRect(-172, -18, 344, 36, 18);
+        finalCallPill.lineStyle(2, C.cream, 1);
+        finalCallPill.strokeRoundedRect(-172, -18, 344, 36, 18);
+        const finalCallText = this.add.text(0, 0, 'FINAL CALL · DOUBLE POINTS', {
+            fontFamily: FONT, fontSize: '17px', color: '#ffffff', fontStyle: '900', align: 'center',
+        }).setOrigin(0.5).setStroke('#2a0f3d', 4);
+        this.finalCallHud.add([finalCallPill, finalCallText]);
+        root.add(this.finalCallHud);
+        this.finalCallHud.setVisible(false);
         this.refreshHud();
         this.beep(659, 0.12, 'triangle', 0.06);
     }
@@ -1904,7 +1919,8 @@ class HypeBooth extends Phaser.Scene {
         const window = answerWindow(phase);
         const speed = Math.max(0, 1 - (this.elapsed - this.active.startedAt) / window);
         const comboBefore = this.state.combo;
-        const points = applyAnswer(this.state, result, speed);
+        const finaleMultiplier = finalCallMultiplier(this.elapsed);
+        const points = applyAnswer(this.state, result, speed, this.elapsed);
         const tier = feedbackTier(result, speed);
         const milestone = result === 'correct' ? comboMilestone(this.state.combo) : null;
         this.cues[def.camera].setVisible(false);
@@ -1918,10 +1934,12 @@ class HypeBooth extends Phaser.Scene {
             const perfect = tier === 'perfect';
             this.setRing(cam, C.green, 9);
             this.popup(cam, `+${points.toLocaleString()}`, perfect ? C.amber : C.green,
-                perfect ? '★ PERFECT CALL! ★' : tier === 'great' ? 'GREAT CALL!' : 'GOT IT!');
-            this.shoutText.setText(perfect ? 'QUEUE: “PERFECT CALL!”'
-                : this.state.combo >= 6 ? 'QUEUE: “THE BOOTH IS SHAKING!”'
-                    : 'QUEUE: “YES! THAT’S THE SHOT!”');
+                finaleMultiplier === 2 ? 'FINAL CALL · 2× POINTS'
+                    : perfect ? '★ PERFECT CALL! ★' : tier === 'great' ? 'GREAT CALL!' : 'GOT IT!');
+            this.shoutText.setText(finaleMultiplier === 2 ? 'QUEUE: “2× POINTS! YES!”'
+                : perfect ? 'QUEUE: “PERFECT CALL!”'
+                    : this.state.combo >= 6 ? 'QUEUE: “THE BOOTH IS SHAKING!”'
+                        : 'QUEUE: “YES! THAT’S THE SHOT!”');
             this.promptText.setText(perfect ? '★ PERFECT! ★' : 'GREAT CALL!');
             this.instructText.setText(milestone
                 ? `Combo ×${milestone} unlocked — keep it alive!` : 'Next incident incoming…');
@@ -2258,6 +2276,13 @@ class HypeBooth extends Phaser.Scene {
         if (this.mode !== 'playing') return;
         const dt = Math.min(deltaMs, 250) / 1000;
         this.elapsed += dt;
+        const finalCall = isFinalCall(this.elapsed);
+        this.finalCallHud.setVisible(finalCall);
+        if (finalCall && !this.finalCallAnnounced) {
+            this.finalCallAnnounced = true;
+            this.feedbackBanner('FINAL CALL!', '2× POINTS · CORRECT CALLS SCORE DOUBLE!', C.rose);
+            if (!this.active) this.shoutText.setText('QUEUE: “FINAL CALL! DOUBLE POINTS!”');
+        }
         drainHype(this.state, this.elapsed, dt);
 
         if (this.active && this.elapsed >= this.active.deadline) {
