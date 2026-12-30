@@ -2,6 +2,7 @@ import {describe, expect, it} from 'vitest';
 import {
     CAMERAS, EFFECTS, INCIDENTS, SHOW_SECONDS,
     answerWindow, applyAnswer, buildSchedule, comboMilestone, comboMultiplier, drainHype, feedbackTier,
+    finalCallMultiplier, isFinalCall,
     hypeDrain, insertLeaderboard, mulberry32, newShowState, phaseAt,
     ratingFor, ratingLine, sameShowSeed,
 } from '../src/engine';
@@ -86,6 +87,41 @@ describe('phases and pressure', () => {
 });
 
 describe('scoring', () => {
+    it('activates Final Call at 60 seconds and ends with the show', () => {
+        expect(isFinalCall(59.999)).toBe(false);
+        expect(isFinalCall(60)).toBe(true);
+        expect(isFinalCall(60.001)).toBe(true);
+        expect(isFinalCall(SHOW_SECONDS - 0.001)).toBe(true);
+        expect(isFinalCall(SHOW_SECONDS)).toBe(false);
+        expect(finalCallMultiplier(59.999)).toBe(1);
+        expect(finalCallMultiplier(60)).toBe(2);
+        expect(finalCallMultiplier(60.001)).toBe(2);
+        expect(finalCallMultiplier(SHOW_SECONDS)).toBe(1);
+    });
+
+    it('doubles correct answers resolved during Final Call and keeps old calls unchanged', () => {
+        const before = newShowState();
+        const atStart = newShowState();
+        const afterStart = newShowState();
+        const legacy = newShowState();
+        const miss = newShowState();
+
+        const beforePoints = applyAnswer(before, 'correct', 0.5, 59.999);
+        const finalePoints = applyAnswer(atStart, 'correct', 0.5, 60);
+        const afterPoints = applyAnswer(afterStart, 'correct', 0.5, 60.001);
+        const legacyPoints = applyAnswer(legacy, 'correct', 0.5);
+        const missPoints = applyAnswer(miss, 'wrong-camera', 0, 60);
+
+        expect(beforePoints).toBe(legacyPoints);
+        expect(finalePoints).toBe(beforePoints * 2);
+        expect(afterPoints).toBe(beforePoints * 2);
+        expect(atStart.score).toBe(finalePoints);
+        expect(atStart.hits).toBe(1);
+        expect(missPoints).toBe(0);
+        expect(miss.score).toBe(0);
+        expect(miss.misses).toBe(1);
+    });
+
     it('correct fast answers score more and build combo', () => {
         const fast = newShowState();
         const slow = newShowState();
@@ -96,6 +132,22 @@ describe('scoring', () => {
         expect(fast.perfects).toBe(1);
         expect(slow.perfects).toBe(0);
         expect(fast.hype).toBeGreaterThan(62);
+    });
+
+    it('clamps out-of-range speed ratios to the scoring endpoints', () => {
+        const belowZero = newShowState();
+        const zero = newShowState();
+        const aboveOne = newShowState();
+        const one = newShowState();
+        const belowZeroPts = applyAnswer(belowZero, 'correct', -0.5);
+        const zeroPts = applyAnswer(zero, 'correct', 0);
+        const aboveOnePts = applyAnswer(aboveOne, 'correct', 1.5);
+        const onePts = applyAnswer(one, 'correct', 1);
+
+        expect(belowZeroPts).toBe(zeroPts);
+        expect(belowZero).toEqual(zero);
+        expect(aboveOnePts).toBe(onePts);
+        expect(aboveOne).toEqual(one);
     });
 
     it('combo multiplier steps at 3, 6 and 10', () => {
