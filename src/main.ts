@@ -1777,7 +1777,8 @@ class HypeBooth extends Phaser.Scene {
         bubble.fillRoundedRect(896, 302, 336, 52, 16);
         bubble.fillTriangle(950, 354, 978, 354, 952, 378);
         root.add(bubble);
-        this.shoutText = this.text(root, 1064, 328, 'QUEUE: “You got this!”', 21, C.ink, true, 'center');
+        this.shoutText = this.text(root, 1064, 328, 'QUEUE: “You got this!”', 20, C.ink, true, 'center')
+            .setWordWrapWidth(318).setLineSpacing(1);
 
         EFFECTS.forEach((fx, i) => {
             const bx = 968 + (i % 2) * 192;
@@ -2281,7 +2282,7 @@ class HypeBooth extends Phaser.Scene {
         if (finalCall && !this.finalCallAnnounced) {
             this.finalCallAnnounced = true;
             this.feedbackBanner('FINAL CALL!', '2× POINTS · CORRECT CALLS SCORE DOUBLE!', C.rose);
-            if (!this.active) this.shoutText.setText('QUEUE: “FINAL CALL! DOUBLE POINTS!”');
+            if (!this.active) this.shoutText.setText('QUEUE: “Double points!”');
         }
         drainHype(this.state, this.elapsed, dt);
 
